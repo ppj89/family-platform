@@ -47,7 +47,8 @@ updates:
       timezone: Asia/Seoul
     groups:
       base-images:
-        patterns: ["*"]    ignore:
+        patterns: ["*"]
+    ignore:
       # postgres must stay on the production database's major version (a
       # newer pg_dump makes backups the production-version pg_restore
       # refuses), and node must match the CI/build version. Bump these
