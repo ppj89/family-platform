@@ -1009,6 +1009,118 @@
   font-weight: 800;
 }
 
+/* Tick several captured payments to save them as one summed entry. */
+.fp-ledger-capture-check {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin: -4px 0 -4px -6px;
+  cursor: pointer;
+}
+
+.fp-ledger-capture-check input {
+  appearance: none;
+  display: grid;
+  place-content: center;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border: 1.5px solid #b8c4d3;
+  border-radius: 6px;
+  background: #ffffff;
+  cursor: pointer;
+}
+
+.fp-ledger-capture-check input::after {
+  content: '';
+  width: 9px;
+  height: 5px;
+  border: solid #ffffff;
+  border-width: 0 0 2px 2px;
+  transform: translateY(-1px) rotate(-45deg) scale(0);
+  transition: transform 0.15s ease;
+}
+
+.fp-ledger-capture-check input:checked {
+  border-color: #3182f6;
+  background: #3182f6;
+}
+
+.fp-ledger-capture-check input:checked::after {
+  transform: translateY(-1px) rotate(-45deg) scale(1);
+}
+
+.fp-ledger-capture-check input:focus-visible {
+  outline: 2px solid #8fc2ff;
+  outline-offset: 2px;
+}
+
+.fp-ledger-capture-check input:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.fp-ledger-capture-row-main .fp-ledger-capture-check + strong {
+  flex: 1 1 auto;
+}
+
+.fp-ledger-capture-merge {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid #e5e8eb;
+  padding-top: 14px;
+}
+
+.fp-ledger-capture-merge-summary {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  color: #6b7684;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.fp-ledger-capture-merge-summary b {
+  font-size: 16px;
+  font-weight: 900;
+}
+
+.fp-ledger-capture-merge-summary b.expense {
+  color: #e5485d;
+}
+
+.fp-ledger-capture-merge-summary b.income {
+  color: #0f9d7a;
+}
+
+.fp-ledger-capture-merge .fp-button {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding-inline: 18px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+html[data-theme='dark'] .fp-ledger-capture-check input {
+  border-color: #718096;
+  background: #111827;
+}
+
+html[data-theme='dark'] .fp-ledger-capture-check input:checked {
+  border-color: #5ca5ff;
+  background: #3182f6;
+}
+
+html[data-theme='dark'] .fp-ledger-capture-merge {
+  border-top-color: #334155;
+}
+
 .fp-ledger-capture-row-actions .danger {
   background: #fff1f3;
   color: #e5485d;
