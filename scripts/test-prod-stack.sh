@@ -73,7 +73,9 @@ for _ in $(seq 1 60); do
     # Regression: a backend-only deploy recreates just the api container,
     # which gets a new IP. The web proxy has to follow it; nginx used to
     # resolve "api" once at start and kept answering 502 from the old IP.
-    api_ip() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$API_CONTAINER_NAME"; }
+    api_ip() {
+      docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}'         "$(docker compose -p "$PROJECT_NAME" -f docker-compose.prod.yml --env-file "$ENV_FILE" ps -q api)"
+    }
     old_ip="$(api_ip)"
     # Take the api's address while it is down so the recreated container is
     # guaranteed a different one (a plain recreate can be handed the same IP
