@@ -19,6 +19,7 @@ done
 
 cleanup() {
   status=$?
+  docker rm -f "${PROJECT_NAME}-ip-filler" >/dev/null 2>&1 || true
   if [ "$KEEP_STACK" != "true" ]; then
     docker compose -p "$PROJECT_NAME" -f docker-compose.prod.yml --env-file "$ENV_FILE" down -v >/dev/null 2>&1 || true
   fi
@@ -69,7 +70,40 @@ docker compose -p "$PROJECT_NAME" -f docker-compose.prod.yml --env-file "$ENV_FI
 
 for _ in $(seq 1 60); do
   if curl -fsS "$WEB_BASE_URL/health" >/dev/null 2>&1 && curl -fsS "$WEB_BASE_URL/api/health" >/dev/null 2>&1; then
-    API_BASE_URL="$WEB_BASE_URL/api" PYTHON_BIN="$PYTHON_BIN" DB_CONTAINER_NAME="${PROJECT_NAME}-db" sh scripts/test-go-api.sh
+    # Regression: a backend-only deploy recreates just the api container,
+    # which gets a new IP. The web proxy has to follow it; nginx used to
+    # resolve "api" once at start and kept answering 502 from the old IP.
+    api_ip() {
+      docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}'         "$(docker compose -p "$PROJECT_NAME" -f docker-compose.prod.yml --env-file "$ENV_FILE" ps -q api)"
+    }
+    old_ip="$(api_ip)"
+    # Take the api's address while it is down so the recreated container is
+    # guaranteed a different one (a plain recreate can be handed the same IP
+    # back, which would hide the problem).
+    docker compose -p "$PROJECT_NAME" -f docker-compose.prod.yml --env-file "$ENV_FILE" stop api
+    docker run -d --rm --name "${PROJECT_NAME}-ip-filler" --network "${PROJECT_NAME}_default" alpine:3.24 sleep 300 >/dev/null
+    docker compose -p "$PROJECT_NAME" -f docker-compose.prod.yml --env-file "$ENV_FILE" up -d --force-recreate --no-deps api
+    new_ip="$(api_ip)"
+    echo "api container address: $old_ip -> $new_ip"
+    docker rm -f "${PROJECT_NAME}-ip-filler" >/dev/null 2>&1 || true
+    # Same step scripts/deploy-prod-https.sh runs after "up".
+    docker compose -p "$PROJECT_NAME" -f docker-compose.prod.yml --env-file "$ENV_FILE" exec -T web nginx -s reload
+    proxy_recovered=0
+    for _ in $(seq 1 60); do
+      if curl -fsS "$WEB_BASE_URL/api/health" >/dev/null 2>&1; then
+        proxy_recovered=1
+        break
+      fi
+      sleep 2
+    done
+    if [ "$proxy_recovered" != 1 ]; then
+      echo "Production stack smoke test failed: web proxy did not reach the recreated api container." >&2
+      exit 1
+    fi
+    if ! API_BASE_URL="$WEB_BASE_URL/api" PYTHON_BIN="$PYTHON_BIN" DB_CONTAINER_NAME="${PROJECT_NAME}-db" sh scripts/test-go-api.sh; then
+      docker compose -p "$PROJECT_NAME" -f docker-compose.prod.yml --env-file "$ENV_FILE" logs --tail 60 web api >&2 || true
+      exit 1
+    fi
     echo "Production stack smoke test passed at $WEB_BASE_URL"
     exit 0
   fi
