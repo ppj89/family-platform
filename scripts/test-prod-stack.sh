@@ -98,7 +98,10 @@ for _ in $(seq 1 60); do
       echo "Production stack smoke test failed: web proxy did not reach the recreated api container." >&2
       exit 1
     fi
-    API_BASE_URL="$WEB_BASE_URL/api" PYTHON_BIN="$PYTHON_BIN" DB_CONTAINER_NAME="${PROJECT_NAME}-db" sh scripts/test-go-api.sh
+    if ! API_BASE_URL="$WEB_BASE_URL/api" PYTHON_BIN="$PYTHON_BIN" DB_CONTAINER_NAME="${PROJECT_NAME}-db" sh scripts/test-go-api.sh; then
+      docker compose -p "$PROJECT_NAME" -f docker-compose.prod.yml --env-file "$ENV_FILE" logs --tail 60 web api >&2 || true
+      exit 1
+    fi
     echo "Production stack smoke test passed at $WEB_BASE_URL"
     exit 0
   fi
