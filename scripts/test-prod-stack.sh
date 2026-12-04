@@ -19,6 +19,7 @@ done
 
 cleanup() {
   status=$?
+  docker rm -f "${PROJECT_NAME}-ip-filler" >/dev/null 2>&1 || true
   if [ "$KEEP_STACK" != "true" ]; then
     docker compose -p "$PROJECT_NAME" -f docker-compose.prod.yml --env-file "$ENV_FILE" down -v >/dev/null 2>&1 || true
   fi
@@ -72,7 +73,17 @@ for _ in $(seq 1 60); do
     # Regression: a backend-only deploy recreates just the api container,
     # which gets a new IP. The web proxy has to follow it; nginx used to
     # resolve "api" once at start and kept answering 502 from the old IP.
+    api_ip() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$API_CONTAINER_NAME"; }
+    old_ip="$(api_ip)"
+    # Take the api's address while it is down so the recreated container is
+    # guaranteed a different one (a plain recreate can be handed the same IP
+    # back, which would hide the problem).
+    docker compose -p "$PROJECT_NAME" -f docker-compose.prod.yml --env-file "$ENV_FILE" stop api
+    docker run -d --rm --name "${PROJECT_NAME}-ip-filler" --network "${PROJECT_NAME}_default" alpine:3.24 sleep 300 >/dev/null
     docker compose -p "$PROJECT_NAME" -f docker-compose.prod.yml --env-file "$ENV_FILE" up -d --force-recreate --no-deps api
+    new_ip="$(api_ip)"
+    echo "api container address: $old_ip -> $new_ip"
+    docker rm -f "${PROJECT_NAME}-ip-filler" >/dev/null 2>&1 || true
     proxy_recovered=0
     for _ in $(seq 1 60); do
       if curl -fsS "$WEB_BASE_URL/api/health" >/dev/null 2>&1; then
