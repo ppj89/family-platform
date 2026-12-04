@@ -540,6 +540,11 @@ export default function LedgerPage() {
   // otherwise be indistinguishable from a real entry.
   const [capturedItems, setCapturedItems] = useState<CapturedNotification[]>([])
   const [isCaptureDialogOpen, setIsCaptureDialogOpen] = useState(false)
+  // Several captured payments ticked to be saved as one summed entry (a
+  // single purchase often arrives as 2-3 separate approvals). The merge
+  // ids stay queued until the combined entry is actually saved.
+  const [selectedCaptureIds, setSelectedCaptureIds] = useState<string[]>([])
+  const [mergeCaptureIds, setMergeCaptureIds] = useState<string[]>([])
   const [captureEnabled, setCaptureEnabled] = useState(true)
   const [ledgerFilter, setLedgerFilter] = useState<LedgerFilter>(() => emptyLedgerFilter())
   const [filterDraft, setFilterDraft] = useState<LedgerFilter>(() => emptyLedgerFilter())
@@ -801,6 +806,7 @@ export default function LedgerPage() {
   function closeEntryDialog() {
     if (isLedgerActionLoading) return
     if (editingId) resetForm()
+    setMergeCaptureIds([])
     setIsEntryDialogOpen(false)
   }
 
@@ -1014,6 +1020,11 @@ export default function LedgerPage() {
       const payload = normalizePayload(form)
       if (editingId) await updateLedgerEntry(editingId, payload)
       else await createLedgerEntry(payload)
+      // A summed entry replaces the captures it was built from.
+      if (!wasEditing && mergeCaptureIds.length) {
+        dropCaptures(mergeCaptureIds)
+        setMergeCaptureIds([])
+      }
       resetForm()
       await reloadLedger()
       setIsEntryDialogOpen(false)
@@ -1129,12 +1140,83 @@ export default function LedgerPage() {
     return parseSmsText(`${item.title}\n${item.text}`)
   }
 
-  function dropCapture(id: string) {
+  function dropCaptures(ids: string[]) {
     setCapturedItems((current) => {
-      const next = current.filter((item) => item.id !== id)
+      const next = current.filter((item) => !ids.includes(item.id))
       saveCaptureQueue(next)
       return next
     })
+    setSelectedCaptureIds((current) => current.filter((id) => !ids.includes(id)))
+  }
+
+  function dropCapture(id: string) {
+    dropCaptures([id])
+  }
+
+  function toggleCaptureSelection(id: string) {
+    setSelectedCaptureIds((current) => (current.includes(id) ? current.filter((value) => value !== id) : [...current, id]))
+  }
+
+  // Only the ticked items still waiting in the queue, oldest first.
+  const selectedCaptures = capturedItems.filter((item) => selectedCaptureIds.includes(item.id))
+  const selectedCaptureType = (() => {
+    const firstId = selectedCaptureIds.find((id) => capturedItems.some((item) => item.id === id))
+    const first = capturedItems.find((item) => item.id === firstId)
+    return first ? parsedCapture(first).entryType : null
+  })()
+  const selectedCaptureTotal = selectedCaptures.reduce((sum, item) => sum + parsedCapture(item).amount, 0)
+
+  /** Opens the normal entry form filled with the ticked payments added together. */
+  function mergeSelectedCaptures() {
+    const parsedItems = selectedCaptures.map((item) => ({ item, parsed: parsedCapture(item) }))
+    if (parsedItems.length === 0) return
+    const entryType = parsedItems[0].parsed.entryType
+    const total = parsedItems.reduce((sum, entry) => sum + entry.parsed.amount, 0)
+    const merchants = parsedItems
+      .map((entry) => entry.parsed.title || entry.item.title)
+      .filter((value, index, all) => value && all.indexOf(value) === index)
+    const title =
+      merchants.length === 0 ? '자동 입력' : merchants.length === 1 ? merchants[0] : `${merchants[0]} 외 ${merchants.length - 1}곳`
+    const transactionDate =
+      parsedItems
+        .map((entry) => entry.parsed.transactionDate)
+        .filter(Boolean)
+        .sort()
+        .pop() || todayKey()
+    const category =
+      parsedItems.map((entry) => entry.parsed.category).find((value) => value && ledgerCategoryOptions.includes(value)) ||
+      (ledgerCategoryOptions.includes('기타') ? '기타' : ledgerCategoryOptions[0] || '기타')
+    const paymentMethod =
+      parsedItems.map((entry) => entry.parsed.paymentMethod).find((value) => value && ledgerPaymentMethodOptions.includes(value)) ||
+      ledgerPaymentMethodOptions[0] ||
+      '카드'
+    const memo = [
+      `자동 입력 ${parsedItems.length}건 합산`,
+      ...parsedItems.map((entry) =>
+        [entry.parsed.transactionDate, entry.parsed.title || entry.item.title || '가맹점 미상', money(entry.parsed.amount)]
+          .filter(Boolean)
+          .join(' '),
+      ),
+    ].join('\n')
+
+    setEditingId(null)
+    setForm({
+      ...emptyPayload(),
+      title,
+      amount: total,
+      entryType,
+      category,
+      paymentMethod,
+      memberName: familyMemberOptions[0] || '아빠',
+      transactionDate,
+      memo,
+    })
+    setInstallmentMonthsText('0')
+    setMergeCaptureIds(parsedItems.map((entry) => entry.item.id))
+    setIsCaptureDialogOpen(false)
+    setSmsMessage('')
+    setIsEntryDialogOpen(true)
+    focusForm()
   }
 
   async function approveCapture(item: CapturedNotification) {
@@ -1668,9 +1750,22 @@ export default function LedgerPage() {
               <ul className="fp-ledger-capture-list">
                 {[...capturedItems].reverse().map((item) => {
                   const parsed = parsedCapture(item)
+                  const isSelected = selectedCaptureIds.includes(item.id)
+                  // A sum only makes sense within one direction: once an
+                  // expense is ticked, incomes can't be added to it.
+                  const typeMismatch = selectedCaptureType !== null && !isSelected && parsed.entryType !== selectedCaptureType
                   return (
                     <li key={item.id} className="fp-ledger-capture-row">
                       <div className="fp-ledger-capture-row-main">
+                        <label className="fp-ledger-capture-check">
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            disabled={typeMismatch}
+                            aria-label={`${parsed.title || item.title || '가맹점 미상'} ${money(parsed.amount || 0)} 합산 선택`}
+                            onChange={() => toggleCaptureSelection(item.id)}
+                          />
+                        </label>
                         <strong>{parsed.title || item.title || '가맹점 미상'}</strong>
                         <b className={parsed.entryType === 'income' ? 'income' : 'expense'}>
                           {parsed.entryType === 'income' ? '+' : '-'}
@@ -1699,6 +1794,20 @@ export default function LedgerPage() {
                 })}
               </ul>
             )}
+            {selectedCaptures.length > 0 ? (
+              <div className="fp-ledger-capture-merge">
+                <div className="fp-ledger-capture-merge-summary">
+                  <span>{selectedCaptures.length}건 선택</span>
+                  <b className={selectedCaptureType === 'income' ? 'income' : 'expense'}>
+                    합계 {selectedCaptureType === 'income' ? '+' : '-'}
+                    {money(selectedCaptureTotal)}
+                  </b>
+                </div>
+                <button type="button" className="fp-button fp-button-primary" onClick={mergeSelectedCaptures}>
+                  합산해서 입력
+                </button>
+              </div>
+            ) : null}
           </section>
         </div>
       ) : null}
