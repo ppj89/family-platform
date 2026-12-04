@@ -1153,6 +1153,13 @@ export default function LedgerPage() {
     dropCaptures([id])
   }
 
+  // Ticks are per visit: closing the dialog (any way) clears them, so
+  // reopening always starts with nothing selected.
+  function closeCaptureDialog() {
+    setIsCaptureDialogOpen(false)
+    setSelectedCaptureIds([])
+  }
+
   function toggleCaptureSelection(id: string) {
     setSelectedCaptureIds((current) => (current.includes(id) ? current.filter((value) => value !== id) : [...current, id]))
   }
@@ -1213,7 +1220,7 @@ export default function LedgerPage() {
     })
     setInstallmentMonthsText('0')
     setMergeCaptureIds(parsedItems.map((entry) => entry.item.id))
-    setIsCaptureDialogOpen(false)
+    closeCaptureDialog()
     setSmsMessage('')
     setIsEntryDialogOpen(true)
     focusForm()
@@ -1255,7 +1262,7 @@ export default function LedgerPage() {
   function editCapture(item: CapturedNotification) {
     setSmsText(`${item.title}\n${item.text}`)
     dropCapture(item.id)
-    setIsCaptureDialogOpen(false)
+    closeCaptureDialog()
     setSmsMessage('')
     setIsSmsParserOpen(true)
   }
@@ -1711,7 +1718,7 @@ export default function LedgerPage() {
         />
       ) : null}
       {isCaptureDialogOpen ? (
-        <div className="fp-ledger-autofill-backdrop" role="presentation" onClick={() => setIsCaptureDialogOpen(false)}>
+        <div className="fp-ledger-autofill-backdrop" role="presentation" onClick={closeCaptureDialog}>
           <section
             className="fp-ledger-autofill-dialog fp-ledger-capture-dialog"
             role="dialog"
@@ -1721,7 +1728,7 @@ export default function LedgerPage() {
           >
             <header>
               <h2 id="fp-ledger-capture-title">자동 입력</h2>
-              <button type="button" aria-label="닫기" onClick={() => setIsCaptureDialogOpen(false)}>
+              <button type="button" aria-label="닫기" onClick={closeCaptureDialog}>
                 <HiOutlineX aria-hidden="true" />
               </button>
             </header>
