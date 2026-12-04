@@ -86,6 +86,8 @@ for _ in $(seq 1 60); do
     new_ip="$(api_ip)"
     echo "api container address: $old_ip -> $new_ip"
     docker rm -f "${PROJECT_NAME}-ip-filler" >/dev/null 2>&1 || true
+    # Same step scripts/deploy-prod-https.sh runs after "up".
+    docker compose -p "$PROJECT_NAME" -f docker-compose.prod.yml --env-file "$ENV_FILE" exec -T web nginx -s reload
     proxy_recovered=0
     for _ in $(seq 1 60); do
       if curl -fsS "$WEB_BASE_URL/api/health" >/dev/null 2>&1; then

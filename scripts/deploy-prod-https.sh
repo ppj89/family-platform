@@ -18,6 +18,16 @@ docker compose \
   --env-file .env.production \
   up --build -d
 
+# nginx resolves the api container's address when it loads its config. A
+# deploy that recreates only the api gives it a new IP, and without this
+# reload every /api request answers 502 from the old address until web
+# restarts (this broke the 2026-12-04 backend-only deploy).
+docker compose \
+  -f docker-compose.prod.yml \
+  -f docker-compose.https.yml \
+  --env-file .env.production \
+  exec -T web nginx -s reload
+
 docker compose \
   -f docker-compose.prod.yml \
   -f docker-compose.https.yml \
