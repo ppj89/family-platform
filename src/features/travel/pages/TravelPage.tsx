@@ -97,7 +97,8 @@ function recordToPayload(record: TravelRecord): TravelRecordPayload {
     latitude: record.latitude,
     longitude: record.longitude,
     recordDate: record.recordDate,
-    recordTime: record.recordTime,
+    // The API returns "HH:MM:SS" but only accepts "HH:MM" back.
+    recordTime: record.recordTime?.slice(0, 5),
     revisitIntent: record.revisitIntent,
     mediaUrls: record.mediaUrls,
   }
@@ -152,6 +153,7 @@ export default function TravelPage() {
   const [placeSearching, setPlaceSearching] = useState(false)
   const [isLocationFieldFocused, setIsLocationFieldFocused] = useState(false)
   const tripNameInputRef = useRef<HTMLInputElement>(null)
+  const reorderSaveRef = useRef<Promise<void>>(Promise.resolve())
   const travelCostCategoryOptions = useCommonCodeOptions(COMMON_CODE_GROUPS.travelCostCategories, TRAVEL_COST_CATEGORIES)
 
   const sortedTripList = useMemo(() => sortedTrips(trips), [trips])
@@ -181,8 +183,14 @@ export default function TravelPage() {
       return before?.sortOrder !== record.sortOrder
     })
     if (!changed.length) return
-    try {
+    // A drag fires once per row it crosses. Save those batches one after
+    // another so an earlier one can't land last and leave a stale order.
+    const save = reorderSaveRef.current.then(async () => {
       await Promise.all(changed.map((record) => updateTravelRecord(record.id, recordToPayload(record))))
+    })
+    reorderSaveRef.current = save.catch(() => undefined)
+    try {
+      await save
     } catch (error) {
       setRecords(previousRecords)
       setToastMessage(apiActionMessage(error, '순서를 저장하지 못했습니다.'))
