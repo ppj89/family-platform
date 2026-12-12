@@ -18,6 +18,10 @@ updates:
       # typescript-eslint only supports TypeScript < 6.1; bump together by hand.
       - dependency-name: typescript
         update-types: [version-update:semver-major, version-update:semver-minor]
+      # Capacitor core, platforms and plugins have to move to a new major
+      # together (plus the native projects); one-at-a-time bumps never build.
+      - dependency-name: "@capacitor/*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: gomod
     directory: /backend-go
