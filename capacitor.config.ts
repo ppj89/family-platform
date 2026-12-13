@@ -8,6 +8,11 @@ const config: CapacitorConfig = {
   appName: '공유 가계부·공유 일정·공유 여행·공유 육아·일기·맛집',
   webDir: 'dist',
   bundledWebRuntime: false,
+  plugins: {
+    // Capacitor 9 defaults to 'native'. app.css and App.tsx were built on the
+    // 'css' handling that Capacitor 8 used.
+    SystemBars: { insetsHandling: 'css' },
+  },
   server: {
     androidScheme: 'https',
     ...(appServerUrl
