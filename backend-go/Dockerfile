@@ -15,4 +15,5 @@ COPY --from=build /out/family-api /app/family-api
 RUN mkdir -p /app/uploads /app/db-backup-control && chown -R app:app /app
 EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=5s --retries=5 CMD wget -qO- http://127.0.0.1:8080/api/health || exit 1
-ENTRYPOINT ["sh", "-c", "chown -R app:app /app/uploads /app/db-backup-control && exec su-exec app /app/family-api"]
+# The mounted Firebase key is readable by root only; hand the app user a copy.
+ENTRYPOINT ["sh", "-c", "chown -R app:app /app/uploads /app/db-backup-control && if [ -f \"$APP_FIREBASE_SERVICE_ACCOUNT_PATH\" ]; then install -m 400 -o app -g app \"$APP_FIREBASE_SERVICE_ACCOUNT_PATH\" /app/firebase-service-account.json && export APP_FIREBASE_SERVICE_ACCOUNT_PATH=/app/firebase-service-account.json; fi && exec su-exec app /app/family-api"]

@@ -37,9 +37,8 @@ type MenuItem = {
 }
 
 const appThemeKey = 'family-platform-app-theme'
-// Native notification plugins are initialized only after the Android release
-// has passed device validation. Running their permission/registration flow
-// immediately after login can terminate affected Android builds.
+// On-device (local) schedule notifications stay off: the server already pushes
+// the 9:00 summary and the at-time alert, so enabling these would double them.
 const nativeNotificationBootstrapEnabled = false
 const analyticsMenuKeys: Record<string, string> = {
   홈: 'home',
@@ -419,7 +418,6 @@ export default function App() {
     return () => observer.disconnect()
   }, [])
   useEffect(() => {
-    if (!nativeNotificationBootstrapEnabled) return
     void initializePushNotifications(authenticated)
   }, [authenticated])
   useEffect(() => {

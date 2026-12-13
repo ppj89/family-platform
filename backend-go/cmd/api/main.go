@@ -6414,7 +6414,11 @@ func (a *app) sendPushToUserWithData(ctx context.Context, userID int64, title, b
 		request.Header.Set("Content-Type", "application/json")
 		response, err := client.Do(request)
 		if err != nil {
+			a.log.Warn("fcm send failed", "userId", userID, "error", err)
 			continue
+		}
+		if response.StatusCode >= http.StatusMultipleChoices {
+			a.log.Warn("fcm send rejected", "userId", userID, "status", response.StatusCode)
 		}
 		if response.StatusCode == http.StatusNotFound || response.StatusCode == http.StatusBadRequest {
 			_, _ = a.db.Exec(ctx, "update push_devices set active = false, updated_at = now() where token = $1", token)
