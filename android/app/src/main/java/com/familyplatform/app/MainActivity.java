@@ -2,6 +2,7 @@ package com.familyplatform.app;
 
 import android.os.Bundle;
 
+import androidx.activity.EdgeToEdge;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.ActionBar;
 import androidx.core.splashscreen.SplashScreen;
@@ -23,6 +24,7 @@ public class MainActivity extends BridgeActivity {
         // remaining above the WebView on Android 12+.
         SplashScreen.installSplashScreen(this);
         super.onCreate(savedInstanceState);
+        EdgeToEdge.enable(this);
 
         // Android 15/16 force edge-to-edge and ignore any statusBarColor /
         // setDecorFitsSystemWindows override set here, so system-bar styling
